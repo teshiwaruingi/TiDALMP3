@@ -2379,16 +2379,20 @@ class LosslessAPI {
 	): Promise<void> {
 		try {
 			const { blob } = await this.fetchTrackBlob(trackId, quality, filename, options);
-			const url = URL.createObjectURL(blob);
+			const formData = new FormData();
+			formData.append('file', blob, filename);
+			formData.append('filename', filename);
 
-			// Trigger download
-			const a = document.createElement('a');
-			a.href = url;
-			a.download = filename;
-			document.body.appendChild(a);
-			a.click();
-			document.body.removeChild(a);
-			URL.revokeObjectURL(url);
+			const response = await fetch('/api/save-local', {
+				method: 'POST',
+				body: formData
+			});
+
+			if (!response.ok) {
+				console.error('Failed to save track locally', await response.text());
+			} else {
+				console.log(`Saved locally: ${filename}`);
+			}
 
 			// Download cover separately if enabled
 			if (options?.downloadCoverSeperately) {
@@ -2495,14 +2499,19 @@ class LosslessAPI {
 									// Create blob with correct MIME type
 									const coverBlob = new Blob([uint8Array], { type: imageFormat.mimeType });
 
-									const coverObjectUrl = URL.createObjectURL(coverBlob);
-									const coverLink = document.createElement('a');
-									coverLink.href = coverObjectUrl;
-									coverLink.download = `cover.${imageFormat.extension}`;
-									document.body.appendChild(coverLink);
-									coverLink.click();
-									document.body.removeChild(coverLink);
-									URL.revokeObjectURL(coverObjectUrl);
+									const coverFileName = `cover.${imageFormat.extension}`;
+									const coverFormData = new FormData();
+									coverFormData.append('file', coverBlob, coverFileName);
+									coverFormData.append('filename', coverFileName);
+
+									const coverResponseLocal = await fetch('/api/save-local', {
+										method: 'POST',
+										body: coverFormData
+									});
+
+									if (!coverResponseLocal.ok) {
+										console.error('Failed to save cover locally');
+									}
 
 									coverDownloadSuccess = true;
 									console.log(

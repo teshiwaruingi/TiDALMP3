@@ -183,15 +183,25 @@ async function downloadTrackWithRetry(
 	return { success: false, error: new Error('Download failed after all retry attempts') };
 }
 
-function triggerFileDownload(blob: Blob, filename: string): void {
-	const url = URL.createObjectURL(blob);
-	const link = document.createElement('a');
-	link.href = url;
-	link.download = filename;
-	document.body.appendChild(link);
-	link.click();
-	document.body.removeChild(link);
-	URL.revokeObjectURL(url);
+async function triggerFileDownload(blob: Blob, filename: string): Promise<void> {
+	try {
+		const formData = new FormData();
+		formData.append('file', blob, filename);
+		formData.append('filename', filename);
+
+		const response = await fetch('/api/save-local', {
+			method: 'POST',
+			body: formData
+		});
+
+		if (!response.ok) {
+			console.error(`Failed to save locally: ${filename}`, await response.text());
+		} else {
+			console.log(`Saved locally: ${filename}`);
+		}
+	} catch (error) {
+		console.error('Error triggering local save:', error);
+	}
 }
 
 export async function downloadAlbum(
@@ -230,7 +240,7 @@ export async function downloadAlbum(
 		}
 		const csvContent = await buildTrackLinksCsv(tracks, quality);
 		const csvBlob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-		triggerFileDownload(csvBlob, `${artistName} - ${albumTitle}.csv`);
+		await triggerFileDownload(csvBlob, `${artistName} - ${albumTitle}.csv`);
 		return;
 	}
 
@@ -410,7 +420,7 @@ export async function downloadAlbum(
 		}
 		console.log(`[Album Download] ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
 
-		triggerFileDownload(zipBlob, `${artistName} - ${albumTitle}.zip`);
+		await triggerFileDownload(zipBlob, `${artistName} - ${albumTitle}.zip`);
 		return;
 	}
 
@@ -438,14 +448,7 @@ export async function downloadAlbum(
 
 		if (result.success && result.blob) {
 			// Trigger individual download
-			const url = URL.createObjectURL(result.blob);
-			const a = document.createElement('a');
-			a.href = url;
-			a.download = filename;
-			document.body.appendChild(a);
-			a.click();
-			document.body.removeChild(a);
-			URL.revokeObjectURL(url);
+			await triggerFileDownload(result.blob, filename);
 
 			// Download cover separately if enabled
 			if (downloadCoverSeperately && track.album?.cover) {
@@ -502,14 +505,7 @@ export async function downloadAlbum(
 								if (!imageFormat) continue;
 
 								const coverBlob = new Blob([uint8Array], { type: imageFormat.mimeType });
-								const coverObjectUrl = URL.createObjectURL(coverBlob);
-								const coverLink = document.createElement('a');
-								coverLink.href = coverObjectUrl;
-								coverLink.download = `cover.${imageFormat.extension}`;
-								document.body.appendChild(coverLink);
-								coverLink.click();
-								document.body.removeChild(coverLink);
-								URL.revokeObjectURL(coverObjectUrl);
+								await triggerFileDownload(coverBlob, `cover.${imageFormat.extension}`);
 
 								coverDownloadSuccess = true;
 								break;
